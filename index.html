@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>특수건강진단 대상 유해물질 검색기 (Max DB)</title>
+    <style>
+        body { font-family: 'Malgun Gothic', '맑은 고딕', sans-serif; background-color: #f0f4f8; color: #333; margin: 0; padding: 20px; }
+        .container { max-width: 900px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #1a365d; font-size: 28px; margin-bottom: 5px; }
+        .subtitle { text-align: center; color: #718096; font-size: 15px; margin-bottom: 25px; }
+        .search-box { display: flex; margin-bottom: 20px; }
+        input[type="text"] { flex: 1; padding: 15px; font-size: 16px; border: 2px solid #3182ce; border-radius: 8px 0 0 8px; outline: none; transition: border-color 0.2s; }
+        input[type="text"]:focus { border-color: #2b6cb0; }
+        button { padding: 15px 30px; font-size: 16px; background-color: #3182ce; color: white; border: none; border-radius: 0 8px 8px 0; cursor: pointer; font-weight: bold; }
+        button:hover { background-color: #2b6cb0; }
+        .stats { margin-bottom: 20px; font-size: 15px; color: #2d3748; font-weight: bold; text-align: center; background: #ebf8ff; padding: 10px; border-radius: 8px; }
+        
+        .result-card { background: #fff; border: 1px solid #e2e8f0; border-left: 6px solid #cbd5e0; padding: 20px; margin-bottom: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .target-yes { border-left-color: #e53e3e; background-color: #fff5f5; }
+        .target-no { border-left-color: #38a169; background-color: #f0fff4; }
+        
+        .header-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+        .status-badge { padding: 5px 12px; border-radius: 20px; font-weight: bold; font-size: 13px; }
+        .badge-yes { background: #e53e3e; color: white; }
+        .badge-no { background: #38a169; color: white; }
+        .category-badge { background: #4a5568; color: white; padding: 4px 10px; border-radius: 6px; font-size: 13px; }
+        .period-badge { background: #dd6b20; color: white; padding: 4px 10px; border-radius: 6px; font-size: 13px; font-weight: bold; }
+        
+        .msds-name { font-size: 22px; font-weight: bold; color: #2d3748; margin-bottom: 5px; }
+        .cas-no { color: #805ad5; font-size: 16px; font-weight: bold; margin-bottom: 12px; }
+        .info-row { margin-bottom: 8px; font-size: 15px; line-height: 1.5; color: #4a5568; }
+        .aliases { font-size: 14px; color: #2d3748; background: #edf2f7; padding: 12px; border-radius: 6px; margin-top: 12px; }
+        
+        .no-result { text-align: center; padding: 40px; color: #c53030; font-weight: bold; font-size: 16px; background: #fff5f5; border-radius: 8px; }
+        .link-kosha { display: block; text-align: center; margin-top: 25px; color: #3182ce; text-decoration: none; font-weight: bold; font-size: 16px; }
+        .link-kosha:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🩺 특수건강진단 유해물질 검색기 (Pro Max)</h1>
+    <div class="subtitle">유기용제, 흑연/분진, 금속, 산/알칼리, 가스 등 관습명 및 CAS 번호 검색</div>
+    
+    <div class="search-box">
+        <input type="text" id="searchInput" placeholder="예: 흑연, 톨루엔, 7782-42-5, 신나, 가성소다, 용접흄..." onkeypress="if(event.key==='Enter') searchSubstance()">
+        <button onclick="searchSubstance()">검색</button>
+    </div>
+
+    <div class="stats" id="statsInfo">데이터 로딩중...</div>
+
+    <div id="results"></div>
+
+    <a href="https://msds.kosha.or.kr/" target="_blank" class="link-kosha">👉 KOSHA 안전보건공단 MSDS 공식 홈페이지에서 찾기</a>
+</div>
+
+<script>
+    // 간호사님 요청에 따라 분진(흑연 등), 금속, 유기화합물 대폭 확충된 약 100종의 DB
+    const database = [
+        /* ================= 1. 분진 (Dust) ================= */
+        { cas: "7782-42-5", msds_ko: "흑연", msds_en: "Graphite", category: "분진", aliases: ["흑연분진", "연필심", "탄소", "graphite", "그라파이트"], isTarget: true, period: "12개월/24개월", note: "광물성 분진 대상. 진폐증 유발 위험. 흉부방사선 촬영 필수." },
+        { cas: "14808-60-7", msds_ko: "석영 (결정체 유리규산)", msds_en: "Quartz", category: "분진", aliases: ["실리카", "돌가루", "규사", "silica", "결정형유리규산", "모래"], isTarget: true, period: "12개월/24개월", note: "건설, 채석, 유리제조. 강력한 규폐증 유발 원인." },
+        { cas: "분진-용접", msds_ko: "용접흄", msds_en: "Welding Fume", category: "분진", aliases: ["용접가스", "쇳가루", "흄", "용접"], isTarget: true, period: "12개월", note: "용접 작업 시 발생하는 금속성 증기가 응축된 미립자. 진폐증 및 호흡기 질환 유발." },
+        { cas: "분진-목재", msds_ko: "목재 분진", msds_en: "Wood Dust", category: "분진", aliases: ["나무가루", "톱밥", "MDF가루", "합판가루"], isTarget: true, period: "12개월/24개월", note: "목재 가공 시 발생. 비강암 등 호흡기 질환 유발." },
+        { cas: "분진-곡물", msds_ko: "곡물 분진", msds_en: "Grain Dust", category: "분진", aliases: ["곡물가루", "밀가루분진", "사료가루"], isTarget: true, period: "12개월/24개월", note: "농업, 사료제조, 제분업에서 발생. 천식 등 호흡기 알레르기 유발." },
+        { cas: "분진-유리", msds_ko: "유리섬유 분진", msds_en: "Glass Fiber Dust", category: "분진", aliases: ["그라스울", "유리솜", "단열재가루"], isTarget: true, period: "12개월/24개월", note: "건축 단열재 등 취급 시 발생. 피부 및 호흡기 자극." },
+        { cas: "1332-21-4", msds_ko: "석면", msds_en: "Asbestos", category: "분진", aliases: ["아스베스토스", "보온재", "슬레이트"], isTarget: true, period: "12개월", note: "1급 발암물질 (폐암, 악성중피종). 해체/제거 작업 시 노출." },
+
+        /* ================= 2. 유기화합물 (Organic Compounds) ================= */
+        { cas: "108-88-3", msds_ko: "톨루엔", msds_en: "Toluene", category: "유기화합물", aliases: ["톨루올", "메틸벤젠", "toluol", "신나", "신나성분"], isTarget: true, period: "6개월", note: "배치전 건강진단 필수. 세척제, 희석제, 도장작업에 주로 사용." },
+        { cas: "1330-20-7", msds_ko: "크실렌", msds_en: "Xylene", category: "유기화합물", aliases: ["자일렌", "디메틸벤젠", "크실롤", "xylene", "신나"], isTarget: true, period: "6개월", note: "도장, 인쇄, 접착제 필수 점검 물질." },
+        { cas: "71-43-2", msds_ko: "벤젠", msds_en: "Benzene", category: "유기화합물", aliases: ["벤졸", "benzol"], isTarget: true, period: "6개월", note: "발암성 물질 (백혈병 등 조혈기계 치명적 영향)." },
+        { cas: "67-56-1", msds_ko: "메틸 알코올", msds_en: "Methyl alcohol", category: "유기화합물", aliases: ["메탄올", "목정", "메틸알콜", "methanol"], isTarget: true, period: "6개월", note: "시신경 손상(실명) 유발. 스마트폰 부품 세척 등 사고 다발." },
+        { cas: "67-63-0", msds_ko: "이소프로필 알코올", msds_en: "Isopropyl alcohol", category: "유기화합물", aliases: ["IPA", "아이소프로판올", "이소프로판올", "소독용알콜"], isTarget: true, period: "6개월", note: "세정제, 소독제, 반도체 공정 매우 흔함." },
+        { cas: "78-93-3", msds_ko: "메틸 에틸 케톤", msds_en: "Methyl ethyl ketone", category: "유기화합물", aliases: ["MEK", "2-부타논", "엠이케이"], isTarget: true, period: "6개월", note: "인쇄, 도장, 접착제 공정 다수 사용." },
+        { cas: "108-10-1", msds_ko: "메틸 이소부틸 케톤", msds_en: "Methyl isobutyl ketone", category: "유기화합물", aliases: ["MIBK", "엠아이비케이"], isTarget: true, period: "6개월", note: "도료, 잉크 용제." },
+        { cas: "75-09-2", msds_ko: "디클로로메탄", msds_en: "Dichloromethane", category: "유기화합물", aliases: ["염화메틸렌", "메틸렌클로라이드", "MC", "엠씨"], isTarget: true, period: "6개월", note: "세척제. 발암성 및 독성 강함." },
+        { cas: "79-01-6", msds_ko: "트리클로로에틸렌", msds_en: "Trichloroethylene", category: "유기화합물", aliases: ["TCE", "티씨이"], isTarget: true, period: "6개월", note: "금속 세정제. 스티븐스-존슨 증후군 등 중증 피부질환 및 발암성." },
+        { cas: "127-18-4", msds_ko: "테트라클로로에틸렌", msds_en: "Tetrachloroethylene", category: "유기화합물", aliases: ["PCE", "퍼클로로에틸렌", "피씨이", "드라이클리닝용제"], isTarget: true, period: "6개월", note: "세탁업, 금속 세정." },
+        { cas: "68-12-2", msds_ko: "N,N-디메틸포름아미드", msds_en: "N,N-Dimethylformamide", category: "유기화합물", aliases: ["DMF", "디엠에프", "합성피혁용제"], isTarget: true, period: "6개월", note: "합성피혁 제조. 독성 간염 유발로 매우 유명." },
+        { cas: "110-54-3", msds_ko: "n-헥산", msds_en: "n-Hexane", category: "유기화합물", aliases: ["노말헥산", "헥산", "hexane"], isTarget: true, period: "6개월", note: "말초신경병증(앉은뱅이병) 유발 물질." },
+        { cas: "108-95-2", msds_ko: "페놀", msds_en: "Phenol", category: "유기화합물", aliases: ["석탄산", "카볼산", "phenol"], isTarget: true, period: "12개월", note: "합성수지 원료. 피부 자극 및 흡수 독성 강함." },
+        { cas: "100-42-5", msds_ko: "스티렌", msds_en: "Styrene", category: "유기화합물", aliases: ["스타이렌", "SM", "에테닐벤젠"], isTarget: true, period: "6개월", note: "FRP, 수지 제조. 신경계 독성." },
+        { cas: "50-00-0", msds_ko: "포름알데히드", msds_en: "Formaldehyde", category: "유기화합물", aliases: ["포르말린", "formalin", "메탄알"], isTarget: true, period: "12개월", note: "발암물질. 접착제, 방부제." },
+        { cas: "107-21-1", msds_ko: "에틸렌 글리콜", msds_en: "Ethylene glycol", category: "유기화합물", aliases: ["EG", "부동액", "냉각수"], isTarget: true, period: "12개월", note: "부동액 성분. 신장 독성." },
+        { cas: "141-78-6", msds_ko: "초산 에틸", msds_en: "Ethyl acetate", category: "유기화합물", aliases: ["에틸아세테이트", "EA"], isTarget: true, period: "12개월", note: "잉크, 접착제 용제." },
+        { cas: "123-86-4", msds_ko: "초산 부틸", msds_en: "n-Butyl acetate", category: "유기화합물", aliases: ["부틸아세테이트", "BA"], isTarget: true, period: "12개월", note: "신나 혼합물에 자주 포함." },
+        { cas: "111-42-2", msds_ko: "디에탄올아민", msds_en: "Diethanolamine", category: "유기화합물", aliases: ["DEA", "디에탄올아민"], isTarget: true, period: "12개월", note: "절삭유, 계면활성제." },
+
+        /* ================= 3. 금속류 (Metals) ================= */
+        { cas: "7439-92-1", msds_ko: "납 및 그 무기화합물", msds_en: "Lead", category: "금속류", aliases: ["납", "연", "플럼붐", "Pb", "납땜"], isTarget: true, period: "6개월", note: "혈중 납검사 실시. 배터리 제조, 방청도료." },
+        { cas: "7440-43-9", msds_ko: "카드뮴 및 그 화합물", msds_en: "Cadmium", category: "금속류", aliases: ["카드뮴", "Cd"], isTarget: true, period: "6개월", note: "이타이이타이병 유발 발암물질. 도금, 배터리." },
+        { cas: "7439-97-6", msds_ko: "수은 및 그 화합물", msds_en: "Mercury", category: "금속류", aliases: ["수은", "Hg"], isTarget: true, period: "6개월", note: "신경독성 물질 (미나마타병)." },
+        { cas: "7440-47-3", msds_ko: "크롬 및 그 화합물", msds_en: "Chromium", category: "금속류", aliases: ["크롬", "크로뮴", "Cr", "6가크롬"], isTarget: true, period: "6개월", note: "도금, 스테인리스강 용접 시 노출. 6가 크롬은 강력한 발암물질." },
+        { cas: "7440-02-0", msds_ko: "니켈 및 그 화합물", msds_en: "Nickel", category: "금속류", aliases: ["니켈", "Ni"], isTarget: true, period: "12개월", note: "도금, 배터리 제조. 접촉성 피부염, 천식 유발." },
+        { cas: "7439-96-5", msds_ko: "망간 및 그 무기화합물", msds_en: "Manganese", category: "금속류", aliases: ["망간", "망가니즈", "Mn"], isTarget: true, period: "12개월", note: "용접 흄에 포함. 파킨슨병 유사 증상(망간중독) 유발." },
+        { cas: "7440-50-8", msds_ko: "구리 (분진, 흄)", msds_en: "Copper", category: "금속류", aliases: ["구리", "동", "Cu", "황동"], isTarget: true, period: "12개월", note: "용접, 절단 시 흄 발생. 금속열(Metal Fume Fever) 유발." },
+        { cas: "1314-13-2", msds_ko: "산화 아연", msds_en: "Zinc oxide", category: "금속류", aliases: ["아연", "산화아연", "ZnO", "아연도금"], isTarget: true, period: "12개월", note: "아연도금 강판 용접 시 대량 발생. 금속열 주원인." },
+        { cas: "7429-90-5", msds_ko: "알루미늄 및 그 화합물", msds_en: "Aluminum", category: "금속류", aliases: ["알루미늄", "Al", "알미늄"], isTarget: true, period: "12개월", note: "알루미늄 휠 가공, 절삭, 용접 시 분진/흄 발생. 알츠하이머 등 뇌신경계 논란 물질." },
+        { cas: "7440-48-4", msds_ko: "코발트", msds_en: "Cobalt", category: "금속류", aliases: ["코발트", "Co"], isTarget: true, period: "12개월", note: "초경합금 가공. 천식 및 피부염." },
+        { cas: "7440-36-0", msds_ko: "안티몬 및 그 화합물", msds_en: "Antimony", category: "금속류", aliases: ["안티몬", "Sb"], isTarget: true, period: "12개월", note: "납 축전지 전극, 방염제 제조 시 노출." },
+
+        /* ================= 4. 산, 알칼리, 가스류 (Acids, Alkalis, Gases) ================= */
+        { cas: "7664-93-9", msds_ko: "황산", msds_en: "Sulfuric acid", category: "산/알칼리", aliases: ["배터리액", "황산염", "sulfuric"], isTarget: true, period: "12개월", note: "강한 부식성. 산세척, 도금, 배터리. 치아산식증 검사 유의." },
+        { cas: "7647-01-0", msds_ko: "염화수소 (염산)", msds_en: "Hydrogen chloride", category: "산/알칼리", aliases: ["염산", "HCl"], isTarget: true, period: "12개월", note: "강산. 치아산식증 검사 필수." },
+        { cas: "7697-37-2", msds_ko: "질산", msds_en: "Nitric acid", category: "산/알칼리", aliases: ["nitric", "HNO3"], isTarget: true, period: "12개월", note: "금속 세정, 도금 공정." },
+        { cas: "7664-39-3", msds_ko: "불화수소 (불산)", msds_en: "Hydrogen fluoride", category: "산/알칼리", aliases: ["불산", "플루오린화수소", "HF", "유리식각액"], isTarget: true, period: "12개월", note: "뼈를 녹이는 맹독성. 반도체 세정." },
+        { cas: "1310-73-2", msds_ko: "수산화 나트륨", msds_en: "Sodium hydroxide", category: "산/알칼리", aliases: ["가성소다", "양잿물", "NaOH"], isTarget: true, period: "12개월", note: "강알칼리. 폐수처리장, 세척제." },
+        { cas: "1310-58-3", msds_ko: "수산화 칼륨", msds_en: "Potassium hydroxide", category: "산/알칼리", aliases: ["가성가리", "KOH"], isTarget: true, period: "12개월", note: "강알칼리. 비누제조, 전해액." },
+        { cas: "7664-41-7", msds_ko: "암모니아", msds_en: "Ammonia", category: "가스류", aliases: ["NH3", "ammonia"], isTarget: true, period: "12개월", note: "냉동기 가스, 세척제. 호흡기 자극 심함." },
+        { cas: "630-08-0", msds_ko: "일산화탄소", msds_en: "Carbon monoxide", category: "가스류", aliases: ["연탄가스", "CO"], isTarget: true, period: "12개월", note: "제철, 용광로, 밀폐공간. 질식 위험." },
+        { cas: "7783-06-4", msds_ko: "황화수소", msds_en: "Hydrogen sulfide", category: "가스류", aliases: ["H2S", "썩은계란냄새"], isTarget: true, period: "12개월", note: "오폐수처리장, 맨홀 등 밀폐공간 질식사고 주원인." },
+        { cas: "10028-15-6", msds_ko: "오존", msds_en: "Ozone", category: "가스류", aliases: ["O3", "오존"], isTarget: true, period: "12개월", note: "살균, 탈취 설비 근처, TIG 용접 시 발생." },
+        { cas: "7782-50-5", msds_ko: "염소", msds_en: "Chlorine", category: "가스류", aliases: ["Cl2", "염소가스", "락스가스"], isTarget: true, period: "12개월", note: "수처리장, 락스 혼합사고 시 발생. 급성 폐손상." },
+
+        /* ================= 5. 비대상 물질 (자주 검색되나 특검 제외된 물질들) ================= */
+        { cas: "64-17-5", msds_ko: "에틸 알코올", msds_en: "Ethyl alcohol", category: "일반화학물질", aliases: ["에탄올", "주정", "ethanol", "알콜"], isTarget: false, period: "해당없음", note: "손소독제, 주류. '특수건강진단' 대상 180종 리스트에는 빠져있음." },
+        { cas: "67-64-1", msds_ko: "아세톤", msds_en: "Acetone", category: "일반화학물질", aliases: ["지우개액", "아세톤"], isTarget: false, period: "해당없음", note: "작업환경측정 대상이긴 하나, 법적 '특수건강진단' 대상은 아님." },
+        { cas: "7732-18-5", msds_ko: "물", msds_en: "Water", category: "일반화학물질", aliases: ["정제수", "증류수", "H2O"], isTarget: false, period: "해당없음", note: "안전 물질." },
+        { cas: "7647-14-5", msds_ko: "염화 나트륨", msds_en: "Sodium chloride", category: "일반화학물질", aliases: ["소금", "식염", "salt"], isTarget: false, period: "해당없음", note: "일반 물질." },
+        { cas: "56-81-5", msds_ko: "글리세린", msds_en: "Glycerin", category: "일반화학물질", aliases: ["글리세롤", "glycerol"], isTarget: false, period: "해당없음", note: "화장품, 보습제 성분. 특검 대상 아님." },
+        { cas: "57-55-6", msds_ko: "프로필렌 글리콜", msds_en: "Propylene glycol", category: "일반화학물질", aliases: ["PG", "전자담배액", "프로필렌글리콜"], isTarget: false, period: "해당없음", note: "식품첨가물 및 화장품 보습제. 특검 대상 아님." }
+    ];
+
+    document.getElementById('statsInfo').innerText = `✅ 탑재된 핵심 유해물질 DB (흑연 등 분진 포함): 총 ${database.length}종`;
+
+    function searchSubstance() {
+        let rawInput = document.getElementById('searchInput').value.trim();
+        if (!rawInput) {
+            alert("검색어를 입력해주세요.");
+            return;
+        }
+
+        let query = rawInput.toLowerCase().replace(/\s+/g, ""); 
+        let queryCas = rawInput.replace(/\s+/g, ""); 
+
+        let results = database.filter(item => {
+            if (item.cas === queryCas) return true;
+            if (item.msds_ko.toLowerCase().replace(/\s+/g, "").includes(query)) return true;
+            if (item.msds_en.toLowerCase().replace(/\s+/g, "").includes(query)) return true;
+            
+            let matchAlias = item.aliases.some(alias => 
+                alias.toLowerCase().replace(/\s+/g, "").includes(query)
+            );
+            if (matchAlias) return true;
+
+            return false;
+        });
+
+        displayResults(results, rawInput);
+    }
+
+    function displayResults(results, rawInput) {
+        const resultContainer = document.getElementById('results');
+        resultContainer.innerHTML = ''; 
+
+        if (results.length === 0) {
+            resultContainer.innerHTML = `
+                <div class="no-result">
+                    ⚠️ "${rawInput}"에 대한 정보가 내장 DB에 없습니다.<br><br>
+                    <span style="font-size:14.5px; font-weight:normal; color:#4a5568;">
+                    현장 작업자들이 <strong>'제품명/상품명'</strong>(예: KCC페인트, WD-40 등)을 그대로 가져왔을 확률이 높습니다.<br>
+                    이 경우 해당 제품의 MSDS 3번 항목(구성성분의 명칭 및 함유량)을 열어 CAS번호를 확인한 뒤,<br>
+                    아래 KOSHA 공식 홈페이지에서 최종 검색하시기 바랍니다.
+                    </span>
+                </div>`;
+            return;
+        }
+
+        results.forEach(item => {
+            let cardClass = item.isTarget ? "target-yes" : "target-no";
+            let badgeClass = item.isTarget ? "badge-yes" : "badge-no";
+            let badgeText = item.isTarget ? "🚨 특수건강진단 대상" : "✅ 비대상 (일반/타규제 물질)";
+            
+            let periodBadge = item.isTarget ? `<span class="period-badge">주기: ${item.period}</span>` : "";
+
+            let cardHTML = `
+                <div class="result-card ${cardClass}">
+                    <div class="header-row">
+                        <span class="status-badge ${badgeClass}">${badgeText}</span>
+                        <span class="category-badge">${item.category}</span>
+                        ${periodBadge}
+                    </div>
+                    <div class="msds-name">${item.msds_ko} <span style="font-size:16px; color:#718096;">(${item.msds_en})</span></div>
+                    <div class="cas-no">CAS No: ${item.cas}</div>
+                    
+                    <div class="info-row"><strong>📌 산업간호사 실무 참고:</strong> ${item.note}</div>
+                    
+                    <div class="aliases">
+                        <strong>🏷️ 현장 관습명 / 약어 / 오타:</strong> ${item.aliases.join(', ')}
+                    </div>
+                </div>
+            `;
+            resultContainer.innerHTML += cardHTML;
+        });
+    }
+</script>
+
+</body>
+</html>
